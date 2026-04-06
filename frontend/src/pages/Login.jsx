@@ -3,7 +3,8 @@ import {toast} from 'react-toastify'
 import {FaSignInAlt} from 'react-icons/fa'
 import {useSelector, useDispatch} from 'react-redux'
 import {login,reset} from '../features/auth/authSlice'
-import {useNavigate} from 'react-router-dom'
+// import {useNavigate} from 'react-router-dom'
+import {useNavigate, Link} from 'react-router-dom'
 
 function Login() {
     const [formData, setFormData] = useState({
@@ -87,6 +88,9 @@ function Login() {
                     <div className="form-group">
                         <button className="btn btn-block">Submit</button>
                     </div>
+
+                    <Link to='/prediction' >Skip
+                    </Link>
                 </form>
             </section>
         </>
