@@ -1,0 +1,42 @@
+name: Docker Build
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+
+jobs:
+  build-mlflow-serve:
+    name: Build mlflow/Dockerfile.serve
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build mlflow serve image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: mlflow/Dockerfile.serve
+          push: false
+          build-args: |
+            MODEL_ARTIFACT_PATH=mlflow/artifacts
+
+  build-airflow:
+    name: Build airflow/Dockerfile
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build airflow image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./airflow
+          file: airflow/Dockerfile
+          push: false
