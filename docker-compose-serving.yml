@@ -1,0 +1,14 @@
+services:
+  serve:
+    build:
+      context: .
+      dockerfile: mlflow/Dockerfile.serve
+      args:
+        MODEL_ARTIFACT_PATH: ${MODEL_ARTIFACT_PATH:-mlflow/artifacts/1/models/m-41e9a7336eb9448a9ab3901377d2b047/artifacts}
+    container_name: mlflow-serve
+    environment:
+      # - MLFLOW_REGISTRY_URI=http://mlflow:5000
+      - MLFLOW_TRACING_DISABLED=1
+      # - MLFLOW_TRACKING_URI=sqlite:///mlflow.db
+    ports:
+      - "5006:5006"
