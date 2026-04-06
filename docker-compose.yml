@@ -290,15 +290,3 @@ services:
     volumes:
       - ./mlflow/artifacts:/mlruns
       - ./mlflow/db:/mlflow/db
-
-  serve:
-    build:
-      context: .
-      dockerfile: mlflow/Dockerfile.serve
-    container_name: mlflow-serve
-    environment:
-      - MLFLOW_TRACING_DISABLED=1
-    ports:
-      - "5006:5006"
-    depends_on:
-      - mlflow

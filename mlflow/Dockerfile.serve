@@ -1,0 +1,18 @@
+FROM python:3.12.3
+USER root
+
+# Bundle the exported MLflow model inside the image.
+WORKDIR /opt/ml/model
+ARG MODEL_ARTIFACT_PATH=mlflow/artifacts/1/models/m-990b8252517044738580d9c69a1765f0/artifacts
+COPY ${MODEL_ARTIFACT_PATH}/ /opt/ml/model/
+
+# Keep MLflow runtime from the base image; install only model deps.
+# RUN pip install --no-cache-dir -r  /opt/ml/model/requirements.txt
+
+RUN pip install mlflow==3.10.1 cloudpickle==3.1.2 numpy==1.26.4 pandas==2.1.4 psutil==5.9.8 pyarrow==16.0.0 scikit-learn==1.8.0 scipy==1.17.1 starlette==0.52.1
+EXPOSE 5006
+
+
+ENV MLFLOW_DEPLOYMENT_DISABLE_ENV_CREATION=true
+ENV GUNICORN_CMD_ARGS="--timeout 60 -k gevent -b 0.0.0.0"
+CMD ["mlflow", "models", "serve", "--model-uri", "/opt/ml/model", "--host", "0.0.0.0", "--port", "5006", "--no-conda"]

@@ -23,7 +23,7 @@ def get_model_configs():
         'Random Forest': {
             'model': RandomForestClassifier(random_state=42, n_jobs=-1),
             'param_grid': {
-                'n_estimators': [10, 18, 50, 100],
+                'n_estimators': [10, 20, 100],
                 'max_depth': [8, 12, 16, None],
                 'min_samples_split': [2, 20, 31],
                 'min_samples_leaf': [1, 2, 4]
