@@ -1,0 +1,22 @@
+services:
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.10.1
+    container_name: mlflow-tracking
+    command: >
+      mlflow server
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri sqlite:///app/mlflow/mlflow.db
+      --artifacts-destination /app/mlflow/artifacts
+      --default-artifact-root /app/mlflow/artifacts
+      --serve-artifacts
+    ports:
+      - "5005:5000"
+    volumes:
+      - ./mlflow:/app/mlflow
+      - ./mlflow/artifacts:/app/mlflow/artifacts
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
