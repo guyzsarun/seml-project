@@ -11,7 +11,8 @@ x-airflow-common: &airflow-common
   volumes:
     - ./airflow/dags:/opt/airflow/dags
     - ./airflow/src:/opt/airflow/src
-    - ./airflow/mlruns:/mlruns
+    - ./data:/opt/airflow/data
+    - ./mlflow/artifacts:/mlruns
   user: "${AIRFLOW_UID:-50000}:0"
   depends_on:
     postgres:

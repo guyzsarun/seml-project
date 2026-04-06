@@ -201,6 +201,7 @@ cython_debug/
 
 # MLflow local outputs
 mlflow/
+airflow/mlruns/
 served_model/
 .cursorignore
 .cursorindexingignore

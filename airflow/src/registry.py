@@ -1,8 +1,10 @@
 import mlflow
 from mlflow.tracking import MlflowClient
 
+
 def setup_experiment(name):
     mlflow.set_experiment(name)
+
 
 def register_model(model, model_name, input_example):
     mlflow.sklearn.log_model(
@@ -12,13 +14,23 @@ def register_model(model, model_name, input_example):
         input_example=input_example
     )
 
-def promote_to_production(model_name, version):
+
+def transition_model_version_stage(model_name, version, stage):
     client = MlflowClient()
     client.transition_model_version_stage(
         name=model_name,
         version=version,
-        stage="Production"
+        stage=stage
     )
+
+
+def promote_to_production(model_name, version):
+    transition_model_version_stage(model_name, version, "Production")
+
+
+def move_to_staging(model_name, version):
+    transition_model_version_stage(model_name, version, "Staging")
+
 
 def archive_previous_versions(model_name):
     client = MlflowClient()
