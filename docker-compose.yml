@@ -297,8 +297,8 @@ services:
       dockerfile: mlflow/Dockerfile.serve
     container_name: mlflow-serve
     environment:
+      # - MLFLOW_REGISTRY_URI=http://mlflow:5000
       - MLFLOW_TRACING_DISABLED=1
+      # - MLFLOW_TRACKING_URI=sqlite:///mlflow.db
     ports:
       - "5006:5006"
-    depends_on:
-      - mlflow
