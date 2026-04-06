@@ -26,7 +26,7 @@ function Login() {
 
         // Redirect when logged in
         if(isSuccess || user) {
-            navigate('/')
+            navigate('/prediction')
         }
         dispatch(reset())
     },[isError, isSuccess, user, message, navigate, dispatch])
