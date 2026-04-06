@@ -1,0 +1,4 @@
+mlflow
+scikit-learn
+alibi-detect
+psycopg2-binary
