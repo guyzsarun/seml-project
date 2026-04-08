@@ -12,3 +12,28 @@ services:
       # - MLFLOW_TRACKING_URI=sqlite:///mlflow.db
     ports:
       - "5006:5006"
+    networks: 
+      - heart_network
+
+  db:
+    image: postgres:15
+    container_name: heart-db
+    restart: always
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=yourpassword
+      - POSTGRES_DB=heart_disease_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - heart_db_data:/var/lib/postgresql/data
+    networks: 
+      - heart_network
+networks: 
+  heart_network:
+    driver: bridge
+
+volumes:
+  heart_db_data:
+
+

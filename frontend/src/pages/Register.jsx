@@ -23,17 +23,20 @@ function Register() {
         (state) => state.auth
     // })
     )
+    
     useEffect(() => {
         if(isError) {
             toast.error(message)
         }
 
-        //Redirect when logged in
-        if(isSuccess || user) {
-            navigate('/')
+        
+        if(isSuccess) {
+            toast.success('Registration successful! Please login.'); 
+            navigate('/login');
         }
+        
         dispatch(reset())
-    }, [isError, isSuccess,user, message, navigate, dispatch])
+    }, [isError, isSuccess, message, navigate, dispatch]); 
 
     const onChange = (e) => {
         setFormData((prevState) => ({

@@ -1,5 +1,8 @@
 import { useState } from 'react';
+import axios from 'axios';
 import { toast } from 'react-toastify';
+
+const API_URL = 'http://127.0.0.1:8000/api';
 
 function Prediction() {
     // 1. สร้าง State สำหรับเก็บข้อมูลฟอร์ม
@@ -13,31 +16,32 @@ function Prediction() {
         restingECG: 'Normal',
         maxHR: '',
         exerciseAngina: 'N',
-        oldpeak: ''
+        oldpeak: '',
+        stSlope: 'Flat'
     });
 
-    // สร้าง State สำหรับสถานะ Loading และ Result (ผลลัพธ์)
+    
     const [isLoading, setIsLoading] = useState(false);
     const [result, setResult] = useState(null);
 
-    // กระจายตัวแปร (Destructuring) ให้เรียกใช้ง่ายๆ
+    
     const { 
         age, sex, chestPainType, restingBP, 
         cholesterol, fastingBS, restingECG, 
-        maxHR, exerciseAngina, oldpeak 
+        maxHR, exerciseAngina, oldpeak, stSlope 
     } = formData;
 
-    // 2. ฟังก์ชันเมื่อมีการพิมพ์ข้อมูล
+   
     const onChange = (e) => {
         setFormData((prevState) => ({
             ...prevState,
             [e.target.name]: e.target.value
         }));
-        // ซ่อนผลลัพธ์เก่าเมื่อมีการแก้ไขข้อมูลใหม่
+    
         if (result) setResult(null);
     };
 
-    // 3. ฟังก์ชันล้างข้อมูล (Clear)
+   
     const onClear = () => {
         setFormData({
             age: '',
@@ -49,20 +53,29 @@ function Prediction() {
             restingECG: 'Normal',
             maxHR: '',
             exerciseAngina: 'N',
-            oldpeak: ''
+            oldpeak: '',
+            stSlope: 'Flat'
         });
         setResult(null); 
         toast.info('Form cleared', { autoClose: 1000 });
     };
 
-    // 4. ฟังก์ชันปิดหน้าต่างผลลัพธ์
+    
     const closeModal = () => {
         setResult(null);
     };
 
-    // 5. ฟังก์ชันเมื่อกดปุ่ม Predict (Submit)
-    const onSubmit = (e) => {
+    const onSubmit = async (e) => {
         e.preventDefault();
+
+        const userString = localStorage.getItem('user');
+        const user = userString ? JSON.parse(userString) : null;
+
+
+        if (!user || !user.access_token) {
+            toast.error('กรุณาเข้าสู่ระบบ (Login) ก่อนทำนายผลครับ!');
+            return;
+        }
         
         // Basic Validation
         if (!age || age <= 0) {
@@ -96,32 +109,42 @@ function Prediction() {
             RestingECG: restingECG,
             MaxHR: Number(maxHR),
             ExerciseAngina: exerciseAngina,
-            Oldpeak: Number(oldpeak)
+            Oldpeak: Number(oldpeak),
+            ST_Slope: stSlope
         };
+        
+        try {
+            setIsLoading(true);
+            setResult(null);
+            toast.info('Processing prediction...', { autoClose: 1200 });
 
-        console.log('Sending data to API:', predictionData);
-        setIsLoading(true);
-        toast.info('Processing prediction...', { autoClose: 1500 });
+          
+            const token = user.access_token;
+            const response = await axios.post(`${API_URL}/predict?token=${token}`, predictionData);
 
-        // จำลองการเรียก API ด้วย setTimeout 2 วินาที
-        setTimeout(() => {
-            const mockProbability = (Math.random() * 100).toFixed(2);
-            const mockPrediction = mockProbability > 50 ? 'high_risk' : 'low_risk';
-            
-            const apiResponse = {
-                prediction: mockPrediction,
-                probability: parseFloat(mockProbability)
-            };
+            setResult(response.data);
 
-            setResult(apiResponse);
-            setIsLoading(false);
-            
-            if(apiResponse.prediction === 'high_risk') {
+            if (response.data.prediction === 'high_risk') {
                 toast.warning('High risk detected!');
             } else {
                 toast.success('Low risk result.');
             }
-        }, 2000); 
+        } catch (error) {
+       
+            if (error.response && error.response.status === 401) {
+                toast.error("เซสชันหมดอายุ หรือ Token ไม่ถูกต้อง กรุณา Login ใหม่อีกครั้งครับ");
+            } else {
+                const message =
+                    error.response?.data?.message ||
+                    error.response?.data?.detail || 
+                    error.message ||
+                    'Prediction request failed';
+                toast.error(message);
+            }
+            console.error('Prediction API error:', error);
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     return (
@@ -200,6 +223,20 @@ function Prediction() {
                         <label>Oldpeak (ST depression)</label>
                         <input type='number' step="0.1" className='form-control' id='oldpeak' name='oldpeak' value={oldpeak} onChange={onChange} required />
                     </div>
+                    <div className="form-group">
+                        <label>ST Slope</label>
+                        <select
+                            className="form-control"
+                            id="stSlope"
+                            name="stSlope"
+                            value={stSlope}
+                            onChange={onChange}
+                        >
+                            <option value="Up">Up</option>
+                            <option value="Flat">Flat</option>
+                            <option value="Down">Down</option>
+                        </select>
+                    </div>
 
                     {/* ปุ่ม Predict */}
                     <div className="form-group">
@@ -223,7 +260,7 @@ function Prediction() {
                 </form>
             </section>
 
-             {/* ========== Modal Popup Section (หน้าต่างแสดงผลกลางจอ) ========== */}
+             {/* ========== Modal Popup Section ========== */}
              {result && (
                 <div style={modalOverlayStyle}>
                     <div style={{
@@ -235,26 +272,29 @@ function Prediction() {
                         </h2>
                         
                         <p style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>
-                            Status: <span style={{color: result.prediction === 'high_risk' ? '#d32f2f' : '#2e7d32'}}>{result.prediction === 'high_risk' ? 'HIGH RISK' : 'LOW RISK'}</span>
+                            Status: <span style={{color: result.prediction === 'high_risk' ? '#d32f2f' : '#2e7d32'}}>{result.risk_label.toUpperCase()}</span>
                         </p>
                         
                         <div style={{ margin: '20px 0', padding: '15px', backgroundColor: '#f5f5f5', borderRadius: '8px' }}>
-                            <p style={{ margin: 0, fontSize: '0.9rem', color: '#666' }}>Probability of Heart Disease</p>
-                            <p style={{ fontSize: '2rem', fontWeight: 'bold', margin: '5px 0', color: '#333' }}>
-                                {result.probability}%
+                            <p style={{ margin: 0, fontSize: '1rem', color: '#555' }}>
+                                Model Raw Output (Class): <span style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#333' }}>{result.raw_prediction_value}</span>
                             </p>
                         </div>
 
-                        {result.prediction === 'high_risk' && (
+                        {result.prediction === 'high_risk' ? (
                             <p style={{ color: '#d32f2f', fontSize: '0.9rem', marginBottom: '20px' }}>
-                                * Clinical Alert: Consider further cardiovascular assessment for this patient.
+                                ⚠️ Clinical Alert: Consider further cardiovascular assessment for this patient.
+                            </p>
+                        ) : (
+                            <p style={{ color: '#2e7d32', fontSize: '0.9rem', marginBottom: '20px' }}>
+                                ✅ Patient is currently at low risk. Maintain a healthy lifestyle.
                             </p>
                         )}
 
                         <button 
                             onClick={closeModal} 
                             className="btn btn-block" 
-                            style={{ backgroundColor: '#333', marginTop: '10px' }}
+                            style={{ backgroundColor: '#333', color: 'white', marginTop: '10px' }}
                         >
                             Close Result
                         </button>
@@ -265,7 +305,7 @@ function Prediction() {
     );
 }
 
-// ===== CSS สำหรับ Modal =====
+
 const modalOverlayStyle = {
     position: 'fixed',
     top: 0,

@@ -89,8 +89,7 @@ function Login() {
                         <button className="btn btn-block">Submit</button>
                     </div>
 
-                    <Link to='/prediction' >Skip
-                    </Link>
+                   
                 </form>
             </section>
         </>
