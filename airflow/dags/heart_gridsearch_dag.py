@@ -10,9 +10,10 @@ import mlflow
 import numpy as np
 import os
 import json
+import pickle
 
 from src.config import *
-from src.heart_preprocessing import preprocess_for_serialization
+from src.heart_preprocessing import preprocess_for_serialization, get_scaler_and_imputer, deserialize_transformer
 from src.gridsearch_models import get_model_configs,get_quick_model_configs
 from src.gridsearch_utils import run_gridsearch_pipeline
 from src.registry import register_model, promote_to_production
@@ -204,9 +205,11 @@ def heart_disease_gridsearch_pipeline():
         """
         Register the champion model to MLflow Model Registry.
 
+        Also logs the scaler and imputer as artifacts for use in production predictions.
+
         Args:
             champion_info (dict): Information about the champion model
-            data (dict): Original preprocessed data
+            data (dict): Original preprocessed data (includes scaler and imputer)
         """
         print("\n" + "=" * 60)
         print("REGISTERING CHAMPION MODEL TO MLFLOW")
@@ -216,6 +219,7 @@ def heart_disease_gridsearch_pipeline():
         mlflow.set_tracking_uri(os.environ.get("MLFLOW_TRACKING_URI", "http://mlflow:5000"))
 
         from mlflow.tracking import MlflowClient
+        import tempfile
         client = MlflowClient()
 
         experiment_name = "Heart_Disease_GridSearch"
@@ -248,6 +252,9 @@ def heart_disease_gridsearch_pipeline():
 
         champion_model = base_model.fit(X_train, y_train)
 
+        # Extract scaler and imputer
+        scaler, imputer = get_scaler_and_imputer(data)
+
         # Register to MLflow
         model_registry_name = "Heart_Disease_Champion"
 
@@ -270,8 +277,29 @@ def heart_disease_gridsearch_pipeline():
                 registered_model_name=model_registry_name
             )
 
+            # Log scaler and imputer as artifacts
+            with tempfile.TemporaryDirectory() as tmpdir:
+                # Save scaler
+                scaler_path = f"{tmpdir}/scaler.pkl"
+                with open(scaler_path, 'wb') as f:
+                    pickle.dump(scaler, f)
+                mlflow.log_artifact(scaler_path, artifact_path="preprocessing")
+
+                # Save imputer
+                imputer_path = f"{tmpdir}/imputer.pkl"
+                with open(imputer_path, 'wb') as f:
+                    pickle.dump(imputer, f)
+                mlflow.log_artifact(imputer_path, artifact_path="preprocessing")
+
+                # Save feature names
+                feature_names_path = f"{tmpdir}/feature_names.json"
+                with open(feature_names_path, 'w') as f:
+                    json.dump(data['feature_names'], f)
+                mlflow.log_artifact(feature_names_path, artifact_path="preprocessing")
+
             mlflow.set_tag("model_type", model_name)
             mlflow.set_tag("selection_criteria", "test_recall")
+            mlflow.set_tag("preprocessing_artifacts", "scaler,imputer,feature_names")
 
         # Get latest version and promote to production
         model_versions = client.search_model_versions(f"name='{model_registry_name}'")
@@ -279,12 +307,14 @@ def heart_disease_gridsearch_pipeline():
             latest_version = max(int(v.version) for v in model_versions)
             promote_to_production(model_registry_name, latest_version)
             print(f"\n✓ Champion model registered as '{model_registry_name}' version {latest_version}")
+            print(f"✓ Preprocessing artifacts (scaler, imputer, feature_names) logged")
             print(f"✓ Promoted to Production stage")
 
         return {
             "champion_model": model_name,
             "registry_name": model_registry_name,
             "test_recall": champion_info['test_recall'],
+            "preprocessing_artifacts": ["scaler.pkl", "imputer.pkl", "feature_names.json"],
             "status": "success"
         }
 
