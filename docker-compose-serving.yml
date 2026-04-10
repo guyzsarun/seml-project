@@ -25,6 +25,8 @@ services:
     restart: unless-stopped
     networks:
       - heart_network
+    depends_on:
+      - db
 
   frontend:
     build:
@@ -41,7 +43,7 @@ services:
 
   db:
     image: postgres:15
-    container_name: heart-db
+    container_name: db
     restart: always
     environment:
       - POSTGRES_USER=postgres
