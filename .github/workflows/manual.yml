@@ -1,0 +1,14 @@
+name: Manual Trigger
+
+on:
+  workflow_dispatch:
+
+jobs:
+  run:
+    name: Manual Run
+    runs-on: local-runner
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
