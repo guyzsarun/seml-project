@@ -3,6 +3,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import requests
+import os
 from typing import Literal
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,8 +18,14 @@ import uuid
 # --- 1. CONFIGURATION ---
 SECRET_KEY = "BOSS_HEART_DISEASE_SECURE"
 ALGORITHM = "HS256"
-DATABASE_URL = "postgresql://postgres:yourpassword@localhost:5432/heart_disease_db"
-MLFLOW_URL = "http://127.0.0.1:5006/invocations"
+DATABASE_URL = os.environ.get(
+    "DATABASE_URL",
+    "postgresql://postgres:yourpassword@db:5432/heart_disease_db"
+)
+MLFLOW_URL = os.environ.get(
+    "MLFLOW_URL",
+    "http://serve:5006/invocations"
+)
 
 # --- 2. DATABASE & AUTH SETUP ---
 engine = create_engine(DATABASE_URL)
@@ -37,11 +44,11 @@ class User(Base):
 
 class PredictionLog(Base):
     __tablename__ = "prediction_logs"
-    
+
     id = Column(Integer, primary_key=True, index=True)
     prediction_id = Column(String, default=lambda: str(uuid.uuid4()), unique=True, index=True)
     timestamp = Column(DateTime, default=datetime.datetime.utcnow)
-    
+
     # ช่องเก็บข้อมูล Input
     age = Column(Integer)
     sex = Column(String)
@@ -54,8 +61,8 @@ class PredictionLog(Base):
     exercise_angina = Column(String)
     oldpeak = Column(Float)
     st_slope = Column(String)
-    
-    
+
+
     prediction_result = Column(Integer)
 
 
@@ -138,7 +145,7 @@ def register(user: UserRegister, db: Session = Depends(get_db)):
     if db.query(User).filter(User.email == user.email).first():
         raise HTTPException(status_code=400, detail="Email already exists")
     new_user = User(
-        name=user.name, email=user.email, 
+        name=user.name, email=user.email,
         hashed_password=get_password_hash(user.password), role=user.role
     )
     db.add(new_user); db.commit()
@@ -149,12 +156,12 @@ def login(user: UserLogin, db: Session = Depends(get_db)):
     db_user = db.query(User).filter(User.email == user.email).first()
     if not db_user or not verify_password(user.password, db_user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid credentials")
-    
+
     token = create_access_token(data={"sub": db_user.email, "id": db_user.id})
     return {
-        "access_token": token, 
-        "token_type": "bearer", 
-        "name": db_user.name, 
+        "access_token": token,
+        "token_type": "bearer",
+        "name": db_user.name,
         "email": db_user.email
     }
 
@@ -168,9 +175,9 @@ def predict_single(req: PredictRequest, token: str, db: Session = Depends(get_db
         raise HTTPException(status_code=401, detail="Please log in first")
 
     try:
-        #Pre-processing 
+        #Pre-processing
         df = pd.DataFrame([{
-            "Age": req.Age, "RestingBP": req.RestingBP, 
+            "Age": req.Age, "RestingBP": req.RestingBP,
             "Cholesterol": req.Cholesterol, "MaxHR": req.MaxHR, "Oldpeak": req.Oldpeak
         }])
         df['Cholesterol'] = df['Cholesterol'].replace(0, np.nan)
@@ -178,7 +185,7 @@ def predict_single(req: PredictRequest, token: str, db: Session = Depends(get_db
         num_cols = ['Age', 'RestingBP', 'Cholesterol', 'MaxHR', 'Oldpeak']
         df[num_cols] = scaler.transform(df[num_cols])
 
-        # Mapping & One-Hot 
+        # Mapping & One-Hot
         model_input = [
             df['Age'][0],
             (1 if req.Sex == 'M' else 0),
@@ -199,9 +206,9 @@ def predict_single(req: PredictRequest, token: str, db: Session = Depends(get_db
 
         # Connect MLflow
         response = requests.post(MLFLOW_URL, json={"inputs": [model_input]})
-        response.raise_for_status() 
+        response.raise_for_status()
         prediction_result = response.json().get("predictions", [0])[0]
-       
+
         is_high_risk = bool(prediction_result == 1)
         new_log = PredictionLog(
             age=req.Age, sex=req.Sex, chest_pain_type=req.ChestPainType,
@@ -218,7 +225,7 @@ def predict_single(req: PredictRequest, token: str, db: Session = Depends(get_db
         return {
             "prediction_id": new_log.prediction_id,
             "prediction": "high_risk" if is_high_risk else "low_risk",
-            "risk_label": "High Risk" if is_high_risk else "Low Risk", 
+            "risk_label": "High Risk" if is_high_risk else "Low Risk",
             "raw_prediction_value": int(prediction_result)
         }
 
