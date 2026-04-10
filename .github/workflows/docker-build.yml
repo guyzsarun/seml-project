@@ -9,7 +9,7 @@ on:
 jobs:
   build-mlflow-serve:
     name: Build mlflow/Dockerfile.serve
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     permissions:
       contents: read
     steps:
@@ -27,7 +27,7 @@ jobs:
 
   build-airflow:
     name: Build airflow/Dockerfile
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     permissions:
       contents: read
     steps:
