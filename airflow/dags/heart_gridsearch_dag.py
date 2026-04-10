@@ -133,7 +133,7 @@ def heart_disease_gridsearch_pipeline():
                 X_test=X_test,
                 y_test=y_test,
                 cv=5,
-                scoring='recall'
+                scoring='f1'
             )
 
         # Make results JSON serializable
@@ -221,6 +221,41 @@ def heart_disease_gridsearch_pipeline():
         experiment_name = "Heart_Disease_GridSearch"
         mlflow.set_experiment(experiment_name)
 
+        # Compare candidate against current Production champion before registering.
+        model_registry_name = "Heart_Disease_Champion"
+        candidate_recall = float(champion_info['test_recall'])
+        production_versions = client.search_model_versions(
+            f"name='{model_registry_name}'"
+        )
+
+        current_production_recall = None
+        for version in production_versions:
+            if getattr(version, "current_stage", "") == "Production":
+                run_data = client.get_run(version.run_id).data
+                metric_recall = run_data.metrics.get("test_recall")
+                if metric_recall is not None and (
+                    current_production_recall is None
+                    or float(metric_recall) > current_production_recall
+                ):
+                    current_production_recall = float(metric_recall)
+
+        if current_production_recall is not None and candidate_recall <= current_production_recall:
+            print("\n" + "=" * 60)
+            print("SKIPPING MODEL REGISTRATION")
+            print("=" * 60)
+            print(f"Candidate recall: {candidate_recall:.4f}")
+            print(f"Current production recall: {current_production_recall:.4f}")
+            print("Decision: Candidate is not better than current champion")
+            print("=" * 60)
+
+            return {
+                "champion_model": champion_info['model_name'],
+                "registry_name": model_registry_name,
+                "test_recall": candidate_recall,
+                "current_production_recall": current_production_recall,
+                "status": "skipped_not_better"
+            }
+
         # Get the model config and retrain with best params
         model_configs = get_model_configs()
         model_name = champion_info['model_name']
@@ -249,7 +284,6 @@ def heart_disease_gridsearch_pipeline():
         champion_model = base_model.fit(X_train, y_train)
 
         # Register to MLflow
-        model_registry_name = "Heart_Disease_Champion"
 
         with mlflow.start_run(run_name=f"Champion_{model_name}"):
             # Log parameters
