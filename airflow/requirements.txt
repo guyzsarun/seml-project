@@ -1,4 +1,5 @@
 mlflow
+pandas
 scikit-learn
 alibi-detect
 psycopg2-binary
