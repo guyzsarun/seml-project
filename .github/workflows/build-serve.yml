@@ -1,0 +1,65 @@
+name: Build Serve Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      model_id:
+        description: "MLflow Model ID to download from S3 (e.g. m-23ea759c5c67469291a14bbc5fe11e75)"
+        required: true
+        type: string
+      experiment_id:
+        description: "MLflow Experiment ID"
+        required: false
+        default: "1"
+        type: string
+
+jobs:
+  build-serve:
+    name: Build mlflow/Dockerfile.serve
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Validate model_id input
+        run: |
+          if [[ ! "${{ inputs.model_id }}" =~ ^m-[a-f0-9]{32}$ ]]; then
+            echo "Error: model_id must be in the format 'm-<32 hex characters>' (e.g. m-23ea759c5c67469291a14bbc5fe11e75)"
+            exit 1
+          fi
+
+      - name: Download model artifacts from S3
+        env:
+          AWS_ENDPOINT_URL: ${{ secrets.AWS_S3_ENDPOINT }}
+          S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
+          MODEL_ID: ${{ inputs.model_id }}
+          EXPERIMENT_ID: ${{ inputs.experiment_id }}
+        run: |
+          ARTIFACT_PATH="mlflow/artifacts/${EXPERIMENT_ID}/models/${MODEL_ID}/artifacts"
+          aws s3 sync \
+            --endpoint-url "${AWS_ENDPOINT_URL}" \
+            s3://${S3_BUCKET}/${ARTIFACT_PATH} \
+            ${ARTIFACT_PATH}
+          if [ -z "$(ls -A ${ARTIFACT_PATH})" ]; then
+            echo "Error: no artifacts were downloaded from s3://${S3_BUCKET}/${ARTIFACT_PATH}"
+            exit 1
+          fi
+
+      - name: Build mlflow serve image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: mlflow/Dockerfile.serve
+          push: false
+          build-args: |
+            MODEL_ARTIFACT_PATH=mlflow/artifacts/${{ inputs.experiment_id }}/models/${{ inputs.model_id }}/artifacts
