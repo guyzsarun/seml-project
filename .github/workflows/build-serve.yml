@@ -203,6 +203,6 @@ jobs:
           file: backend/Dockerfile
           push: true
           tags: |
-            ${{ steps.backend-prep.outputs.image }}:${{ inputs.run_id }}
+            ${{ steps.backend-prep.outputs.image }}:${{ inputs.model_id }}
           build-args: |
             RUN_ARTIFACT_PATH=${{ inputs.experiment_id }}/${{ inputs.run_id }}/artifacts/preprocessing
