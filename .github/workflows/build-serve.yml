@@ -58,7 +58,7 @@ jobs:
           EXPERIMENT_ID: ${{ inputs.experiment_id }}
         run: |
           ARTIFACT_PATH="${EXPERIMENT_ID}/models/${MODEL_ID}/artifacts"
-          aws s3 sync \
+          aws s3 sync --no-verify-ssl \
             --endpoint-url "${AWS_ENDPOINT_URL}" \
             s3://${S3_BUCKET}/${ARTIFACT_PATH} \
             ${ARTIFACT_PATH}
