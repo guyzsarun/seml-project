@@ -57,7 +57,7 @@ jobs:
           MODEL_ID: ${{ inputs.model_id }}
           EXPERIMENT_ID: ${{ inputs.experiment_id }}
         run: |
-          ARTIFACT_PATH="mlflow/artifacts/${EXPERIMENT_ID}/models/${MODEL_ID}/artifacts"
+          ARTIFACT_PATH="${EXPERIMENT_ID}/models/${MODEL_ID}/artifacts"
           aws s3 sync \
             --endpoint-url "${AWS_ENDPOINT_URL}" \
             s3://${S3_BUCKET}/${ARTIFACT_PATH} \
