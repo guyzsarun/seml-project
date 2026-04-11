@@ -1,0 +1,29 @@
+x-model-artifact-path: &model_artifact_path ${MODEL_ARTIFACT_PATH:-mlflow/artifacts/1/models/${MODEL_ID:-41e9a7336eb9448a9ab3901377d2b047}/artifacts}
+x-run-artifact-path: &run_artifact_path ${RUN_ARTIFACT_PATH:-mlflow/artifacts/1/${RUN_ID:-190ce39859f74e49be6b3c105d864b42}/artifacts/preprocessing}
+
+services:
+  serve:
+    image: ghcr.io/guyzsarun/seml-project-serve:${MODEL_ID:-41e9a7336eb9448a9ab3901377d2b047}
+    build:
+      context: .
+      dockerfile: mlflow/Dockerfile.serve
+      args:
+        MODEL_ARTIFACT_PATH: *model_artifact_path
+    container_name: mlflow-serve
+    environment:
+      - MLFLOW_TRACING_DISABLED=1
+    ports:
+      - "5006:5006"
+
+  backend:
+    image: ghcr.io/guyzsarun/seml-project-backend:${MODEL_ID:-41e9a7336eb9448a9ab3901377d2b047}
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        MODEL_ARTIFACT_PATH: *model_artifact_path
+        RUN_ARTIFACT_PATH: *run_artifact_path
+    container_name: backend
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
