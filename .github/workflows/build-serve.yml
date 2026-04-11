@@ -74,4 +74,4 @@ jobs:
           file: mlflow/Dockerfile.serve
           push: false
           build-args: |
-            MODEL_ARTIFACT_PATH=mlflow/artifacts/${{ inputs.experiment_id }}/models/${{ inputs.model_id }}/artifacts
+            MODEL_ARTIFACT_PATH=${{ inputs.experiment_id }}/models/${{ inputs.model_id }}/artifacts
