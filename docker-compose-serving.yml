@@ -21,9 +21,10 @@ services:
       - .env
 
   frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
+    image: ghcr.io/guyzsarun/seml-project-frontend:1.0.0
+    # build:
+    #   context: ./frontend
+    #   dockerfile: Dockerfile
     container_name: frontend
     ports:
       - "3000:80"

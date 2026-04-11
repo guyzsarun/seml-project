@@ -3,6 +3,7 @@ x-run-artifact-path: &run_artifact_path ${RUN_ARTIFACT_PATH:-mlflow/artifacts/1/
 
 services:
   serve:
+    platform: linux/amd64
     image: ghcr.io/guyzsarun/seml-project-serve:${MODEL_ID:-41e9a7336eb9448a9ab3901377d2b047}
     build:
       context: .
@@ -16,6 +17,7 @@ services:
       - "5006:5006"
 
   backend:
+    platform: linux/amd64
     image: ghcr.io/guyzsarun/seml-project-backend:${MODEL_ID:-41e9a7336eb9448a9ab3901377d2b047}
     build:
       context: .
