@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      packages: write
 
     steps:
       - name: Checkout repository
@@ -67,11 +68,26 @@ jobs:
             exit 1
           fi
 
+      - name: Prepare image name
+        id: prep
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/mlflow-serve" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Build mlflow serve image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: mlflow/Dockerfile.serve
-          push: false
+          push: true
+          tags: |
+            ${{ steps.prep.outputs.image }}:${{ inputs.model_id }}
+            ${{ steps.prep.outputs.image }}:sha-${{ github.sha }}
           build-args: |
             MODEL_ARTIFACT_PATH=${{ inputs.experiment_id }}/models/${{ inputs.model_id }}/artifacts
