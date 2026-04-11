@@ -1,10 +1,14 @@
-name: Build Serve Image
+name: Build and Push MLflow Serve Image
 
 on:
   workflow_dispatch:
     inputs:
       model_id:
         description: "MLflow Model ID to download from S3 (e.g. m-23ea759c5c67469291a14bbc5fe11e75)"
+        required: true
+        type: string
+      run_id:
+        description: "MLflow Run ID to download backend artifacts from S3 (e.g. 190ce39859f74e49be6b3c105d864b42)"
         required: true
         type: string
       experiment_id:
@@ -19,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      packages: write
 
     steps:
       - name: Checkout repository
@@ -46,6 +51,13 @@ jobs:
             exit 1
           fi
 
+      - name: Validate run_id input
+        run: |
+          if [[ ! "${{ inputs.run_id }}" =~ ^[a-f0-9]{32}$ ]]; then
+            echo "Error: run_id must be in the format '<32 hex characters>' (e.g. 190ce39859f74e49be6b3c105d864b42)"
+            exit 1
+          fi
+
       - name: Download model artifacts from S3
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -67,11 +79,130 @@ jobs:
             exit 1
           fi
 
+      - name: Prepare image name
+        id: prep
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/serve" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Build mlflow serve image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: mlflow/Dockerfile.serve
-          push: false
+          push: true
+          tags: |
+            ${{ steps.prep.outputs.image }}:${{ inputs.model_id }}
           build-args: |
             MODEL_ARTIFACT_PATH=${{ inputs.experiment_id }}/models/${{ inputs.model_id }}/artifacts
+
+  build-backend:
+    name: Build backend/Dockerfile
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate S3 credentials and endpoint secrets
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.AWS_S3_ENDPOINT }}
+          AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
+        run: |
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_S3_ENDPOINT AWS_S3_BUCKET; do
+            value="${!name}"
+            if [ -z "${value}" ]; then
+              echo "Error: secret ${name} is not set"
+              exit 1
+            fi
+          done
+
+      - name: Validate model_id input
+        run: |
+          if [[ ! "${{ inputs.model_id }}" =~ ^m-[a-f0-9]{32}$ ]]; then
+            echo "Error: model_id must be in the format 'm-<32 hex characters>' (e.g. m-23ea759c5c67469291a14bbc5fe11e75)"
+            exit 1
+          fi
+
+      - name: Validate run_id input
+        run: |
+          if [[ ! "${{ inputs.run_id }}" =~ ^[a-f0-9]{32}$ ]]; then
+            echo "Error: run_id must be in the format '<32 hex characters>' (e.g. 190ce39859f74e49be6b3c105d864b42)"
+            exit 1
+          fi
+
+      - name: Download model artifacts from S3
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ""
+          AWS_DEFAULT_REGION: ${{ secrets.AWS_REGION || 'us-east-1' }}
+          AWS_ENDPOINT_URL: ${{ secrets.AWS_S3_ENDPOINT }}
+          S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
+          MODEL_ID: ${{ inputs.model_id }}
+          EXPERIMENT_ID: ${{ inputs.experiment_id }}
+        run: |
+          ARTIFACT_PATH="${EXPERIMENT_ID}/models/${MODEL_ID}/artifacts"
+          aws s3 sync --no-verify-ssl \
+            --endpoint-url "${AWS_ENDPOINT_URL}" \
+            s3://${S3_BUCKET}/${ARTIFACT_PATH} \
+            ${ARTIFACT_PATH}
+          if [ -z "$(ls -A ${ARTIFACT_PATH})" ]; then
+            echo "Error: no artifacts were downloaded from s3://${S3_BUCKET}/${ARTIFACT_PATH}"
+            exit 1
+          fi
+
+      - name: Download backend artifacts from S3
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ""
+          AWS_DEFAULT_REGION: ${{ secrets.AWS_REGION || 'us-east-1' }}
+          AWS_ENDPOINT_URL: ${{ secrets.AWS_S3_ENDPOINT }}
+          S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
+          RUN_ID: ${{ inputs.run_id }}
+          EXPERIMENT_ID: ${{ inputs.experiment_id }}
+        run: |
+          ARTIFACT_PATH="${EXPERIMENT_ID}/${RUN_ID}/artifacts/preprocessing"
+          aws s3 sync --no-verify-ssl \
+            --endpoint-url "${AWS_ENDPOINT_URL}" \
+            s3://${S3_BUCKET}/${ARTIFACT_PATH} \
+            ${ARTIFACT_PATH}
+          if [ -z "$(ls -A ${ARTIFACT_PATH})" ]; then
+            echo "Error: no backend artifacts were downloaded from s3://${S3_BUCKET}/${ARTIFACT_PATH}"
+            exit 1
+          fi
+
+      - name: Prepare backend image name
+        id: backend-prep
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/backend" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.backend-prep.outputs.image }}:${{ inputs.model_id }}
+          build-args: |
+            RUN_ARTIFACT_PATH=${{ inputs.experiment_id }}/${{ inputs.run_id }}/artifacts/preprocessing
