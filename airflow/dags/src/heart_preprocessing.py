@@ -5,6 +5,8 @@ Handles data loading, encoding, scaling, and train-test split
 
 import pandas as pd
 import numpy as np
+import pickle
+import base64
 from pathlib import Path
 from sklearn.preprocessing import StandardScaler
 from sklearn.model_selection import train_test_split
@@ -46,7 +48,7 @@ def preprocess_heart_data(test_size=0.2, random_state=42):
         random_state (int): Random seed for reproducibility (default: 42)
 
     Returns:
-        tuple: (X_train, X_test, y_train, y_test, scaler, feature_names)
+        tuple: (X_train, X_test, y_train, y_test, scaler, imputer, feature_names)
     """
     # 1. Load data
     data = load_heart_data()
@@ -99,7 +101,7 @@ def preprocess_heart_data(test_size=0.2, random_state=42):
     print(f"  Test set: {X_test.shape}")
     print(f"  Features: {list(X_train.columns)}")
 
-    return X_train, X_test, y_train, y_test, scaler, list(X_train.columns)
+    return X_train, X_test, y_train, y_test, scaler, imputer, list(X_train.columns)
 
 
 def preprocess_for_serialization(test_size=0.2, random_state=42):
@@ -107,9 +109,9 @@ def preprocess_for_serialization(test_size=0.2, random_state=42):
     Preprocess data and return in serializable format for Airflow task passing.
 
     Returns:
-        dict: Dictionary containing train/test data as lists
+        dict: Dictionary containing train/test data as lists and serialized preprocessing objects
     """
-    X_train, X_test, y_train, y_test, scaler, feature_names = preprocess_heart_data(
+    X_train, X_test, y_train, y_test, scaler, imputer, feature_names = preprocess_heart_data(
         test_size=test_size,
         random_state=random_state
     )
@@ -119,6 +121,8 @@ def preprocess_for_serialization(test_size=0.2, random_state=42):
         'y_train': y_train.values.tolist(),
         'X_test': X_test.values.tolist(),
         'y_test': y_test.values.tolist(),
+        'scaler_b64': base64.b64encode(pickle.dumps(scaler)).decode('utf-8'),
+        'imputer_b64': base64.b64encode(pickle.dumps(imputer)).decode('utf-8'),
         'feature_names': feature_names,
         'train_shape': X_train.shape,
         'test_shape': X_test.shape

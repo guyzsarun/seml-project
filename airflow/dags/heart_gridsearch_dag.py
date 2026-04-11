@@ -10,6 +10,9 @@ import mlflow
 import numpy as np
 import os
 import json
+import base64
+import pickle
+import tempfile
 
 from src.config import *
 from src.heart_preprocessing import preprocess_for_serialization
@@ -133,7 +136,7 @@ def heart_disease_gridsearch_pipeline():
                 X_test=X_test,
                 y_test=y_test,
                 cv=5,
-                scoring='f1'
+                scoring='recall'
             )
 
         # Make results JSON serializable
@@ -303,6 +306,22 @@ def heart_disease_gridsearch_pipeline():
                 input_example=input_example,
                 registered_model_name=model_registry_name
             )
+
+            # Log preprocessing artifacts alongside the model for downstream inference use.
+            preprocessing_artifacts = {
+                "scaler": data.get("scaler_b64"),
+                "imputer": data.get("imputer_b64"),
+            }
+            for artifact_name, artifact_b64 in preprocessing_artifacts.items():
+                if not artifact_b64:
+                    continue
+                artifact_obj = pickle.loads(base64.b64decode(artifact_b64.encode("utf-8")))
+                with tempfile.TemporaryDirectory() as tmp_dir:
+                    artifact_tmp_path = os.path.join(tmp_dir, f"{artifact_name}.pkl")
+                    with open(artifact_tmp_path, "wb") as artifact_file:
+                        pickle.dump(artifact_obj, artifact_file)
+                    mlflow.log_artifact(artifact_tmp_path, artifact_path="preprocessing")
+                print(f"✓ {artifact_name.capitalize()} artifact logged")
 
             mlflow.set_tag("model_type", model_name)
             mlflow.set_tag("selection_criteria", "test_recall")
