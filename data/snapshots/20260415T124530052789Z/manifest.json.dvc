@@ -1,0 +1,5 @@
+outs:
+- md5: ff30cb735844fe682320321f45ec68a7
+  size: 581
+  hash: md5
+  path: manifest.json

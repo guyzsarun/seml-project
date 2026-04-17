@@ -1,11 +1,16 @@
+import hashlib
+import json
 import re
+import subprocess
+import sys
 from datetime import datetime
 from functools import lru_cache
+from pathlib import Path
 
 import pandas as pd
 from sqlalchemy import create_engine, text
 
-from config import DRIFT_DATABASE_URL, INFERENCE_TABLE_NAME, REFERENCE_TABLE_NAME, TARGET_COLUMN
+from config import DVC_REPO_DIR, DRIFT_DATABASE_URL, INFERENCE_TABLE_NAME, REFERENCE_TABLE_NAME, SNAPSHOTS_DIR, TARGET_COLUMN
 from heart_preprocessing import CANONICAL_COLUMN_NAMES, load_heart_data, prepare_reference_features, transform_inference_dataframe
 
 FEATURE_STORE_COLUMNS = [
@@ -52,7 +57,43 @@ def _get_engine():
 
 
 def _read_dataframe(query: str) -> pd.DataFrame:
-    return pd.read_sql_query(text(query), _get_engine())
+    connection = _get_engine().raw_connection()
+    try:
+        return pd.read_sql_query(query, connection)
+    finally:
+        connection.close()
+
+
+def _snapshot_version() -> str:
+    return datetime.utcnow().strftime("%Y%m%dT%H%M%S%fZ")
+
+
+def _file_md5(file_path: Path) -> str:
+    digest = hashlib.md5()
+    with file_path.open("rb") as file_handle:
+        for chunk in iter(lambda: file_handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _run_dvc_add(paths: list[Path]) -> None:
+    repo_dir = Path(DVC_REPO_DIR)
+    if not (repo_dir / ".dvc").exists():
+        raise FileNotFoundError(f"DVC repository not found at: {repo_dir}")
+
+    relative_paths = [path.relative_to(repo_dir).as_posix() for path in paths]
+    command = [sys.executable, "-m", "dvc", "add", *relative_paths]
+    completed = subprocess.run(
+        command,
+        cwd=repo_dir,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    if completed.stdout.strip():
+        print(completed.stdout.strip())
+    if completed.stderr.strip():
+        print(completed.stderr.strip())
 
 
 def _ensure_prediction_stores() -> tuple[str, str]:
@@ -194,6 +235,50 @@ def generate_drifted_data():
     incoming_features = transform_inference_dataframe(inference_df, preprocessor)
     incoming_target = inference_df[TARGET_COLUMN].to_numpy()
     return incoming_features.to_numpy(dtype=float), incoming_target
+
+
+def export_reference_snapshot() -> dict:
+    reference_table = _ensure_prediction_stores()[1]
+    reference_df = _records_to_model_dataframe(_load_reference_records())
+
+    snapshot_version = _snapshot_version()
+    snapshot_dir = Path(SNAPSHOTS_DIR) / snapshot_version
+    snapshot_dir.mkdir(parents=True, exist_ok=False)
+
+    snapshot_path = snapshot_dir / "reference_dataset.csv"
+    manifest_path = snapshot_dir / "manifest.json"
+
+    reference_df.to_csv(snapshot_path, index=False)
+    manifest = {
+        "dataset_version": snapshot_version,
+        "created_at": datetime.utcnow().isoformat(timespec="seconds") + "Z",
+        "reference_table": reference_table,
+        "row_count": int(len(reference_df)),
+        "columns": list(reference_df.columns),
+        "snapshot_path": snapshot_path.as_posix(),
+    }
+
+    with manifest_path.open("w", encoding="utf-8") as manifest_file:
+        json.dump(manifest, manifest_file, indent=2, sort_keys=True)
+        manifest_file.write("\n")
+
+    manifest["snapshot_md5"] = _file_md5(snapshot_path)
+    manifest["manifest_md5"] = _file_md5(manifest_path)
+
+    with manifest_path.open("w", encoding="utf-8") as manifest_file:
+        json.dump(manifest, manifest_file, indent=2, sort_keys=True)
+        manifest_file.write("\n")
+
+    _run_dvc_add([snapshot_path, manifest_path])
+
+    return {
+        "dataset_version": snapshot_version,
+        "row_count": manifest["row_count"],
+        "snapshot_path": snapshot_path.as_posix(),
+        "manifest_path": manifest_path.as_posix(),
+        "snapshot_md5": manifest["snapshot_md5"],
+        "manifest_md5": manifest["manifest_md5"],
+    }
 
 
 def archive_inference_data() -> int:

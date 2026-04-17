@@ -1,0 +1,5 @@
+outs:
+- md5: f7265baea21f70575307f56c82ee5e66
+  size: 36840
+  hash: md5
+  path: ../raw/heart.csv

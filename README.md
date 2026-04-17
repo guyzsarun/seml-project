@@ -103,8 +103,10 @@ seml-project/
 ├── mlflow/                     # MLflow artifacts and models
 │   ├── artifacts/             # Model artifacts
 │   └── db/                    # MLflow database
-├── data/                       # Training and test data
-│   └── raw/                   # Raw datasets
+├── data/                       # Training, test, and DVC-tracked data assets
+│   ├── raw/                   # Raw datasets used by the pipelines
+│   ├── dvc/                   # DVC metadata for tracked raw datasets
+│   └── snapshots/             # Versioned reference dataset snapshots
 ├── docker-compose.yml          # Main services configuration
 ├── docker-compose-serving.yml  # Model serving configuration
 └── requirements.txt            # Python dependencies

@@ -22,6 +22,7 @@ P_VALUE_THRESHOLD = config_module.P_VALUE_THRESHOLD
 REFERENCE_TABLE_NAME = config_module.REFERENCE_TABLE_NAME
 TRAIN_DATA_PATH = config_module.TRAIN_DATA_PATH
 archive_inference_data = data_module.archive_inference_data
+export_reference_snapshot = data_module.export_reference_snapshot
 generate_drifted_data = data_module.generate_drifted_data
 generate_initial_data = data_module.generate_initial_data
 detect_drift = drift_module.detect_drift
@@ -107,6 +108,16 @@ def diff_detection_dag():
         print(
             f"Archived {archived_rows} processed rows from {INFERENCE_TABLE_NAME} to {REFERENCE_TABLE_NAME}."
         )
+        return archived_rows
+
+    @task
+    def export_reference_snapshot_to_dvc(archived_rows):
+        snapshot_metadata = export_reference_snapshot()
+        print(f"Archived rows before snapshot: {archived_rows}")
+        print(f"Snapshot version: {snapshot_metadata['dataset_version']}")
+        print(f"Snapshot rows: {snapshot_metadata['row_count']}")
+        print(f"Snapshot file: {snapshot_metadata['snapshot_path']}")
+        print(f"Manifest file: {snapshot_metadata['manifest_path']}")
 
     detector_path = initialize_reference_detector()
     drift_result = detect_incoming_data_drift(detector_path)
@@ -126,11 +137,13 @@ def diff_detection_dag():
     )
     skip_task = skip_gridsearch()
     archive_task = archive_processed_inference()
+    snapshot_task = export_reference_snapshot_to_dvc(archive_task)
 
     branch >> trigger_heart_gridsearch
     branch >> skip_task
     trigger_heart_gridsearch >> archive_task
     skip_task >> archive_task
+    archive_task >> snapshot_task
 
 
 diff_detection_dag()

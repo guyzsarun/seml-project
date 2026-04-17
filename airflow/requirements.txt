@@ -1,7 +1,8 @@
-mlflow
-pandas
-scikit-learn
-alibi-detect
-psycopg2-binary
-xgboost
-lightgbm
+mlflow==2.12.2
+dvc==3.67.1
+pandas==2.2.2
+scikit-learn==1.5.1
+alibi-detect==0.13.0
+psycopg2-binary==2.9.11
+xgboost==3.2.0
+lightgbm==4.6.0
