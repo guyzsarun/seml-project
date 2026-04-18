@@ -1,0 +1,210 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mlflow-serve-v1
+  labels:
+    app: mlflow-serve
+    app.kubernetes.io/version: "1.0.0"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mlflow-serve
+  template:
+    metadata:
+      labels:
+        app: mlflow-serve
+        app.kubernetes.io/version: "1.0.0"
+      annotations:
+        sidecar.istio.io/inject: "true"
+    spec:
+      imagePullSecrets:
+        - name: image-pull-secret
+      containers:
+        - name: mlflow-serve
+          image: ghcr.io/guyzsarun/seml-project/serve:m-c1b852c51ca4411ea76e22de801c3bf3
+          ports:
+            - containerPort: 5006
+          env:
+            - name: MLFLOW_TRACING_DISABLED
+              value: "1"
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: 5006
+            periodSeconds: 60
+            timeoutSeconds: 3
+            failureThreshold: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mlflow-serve-v2
+  labels:
+    app: mlflow-serve
+    app.kubernetes.io/version: "2.0.0"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mlflow-serve
+  template:
+    metadata:
+      labels:
+        app: mlflow-serve
+        app.kubernetes.io/version: "2.0.0"
+      annotations:
+        sidecar.istio.io/inject: "true"
+    spec:
+      imagePullSecrets:
+        - name: image-pull-secret
+      containers:
+        - name: mlflow-serve
+          image: ghcr.io/guyzsarun/seml-project/serve:m-c1b852c51ca4411ea76e22de801c3bf3
+          ports:
+            - containerPort: 5006
+          env:
+            - name: MLFLOW_TRACING_DISABLED
+              value: "1"
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: 5006
+            periodSeconds: 60
+            timeoutSeconds: 3
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: serve
+  labels:
+    app: serve
+    istio.io/use-waypoint: waypoint
+spec:
+  type: ClusterIP
+  selector:
+    app: mlflow-serve
+  ports:
+    - name: http
+      port: 5006
+      targetPort: 5006
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  labels:
+    app: backend
+    app.kubernetes.io/version: "1.0.0"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+        app.kubernetes.io/version: "1.0.0"
+      annotations:
+        sidecar.istio.io/inject: "true"
+    spec:
+      imagePullSecrets:
+        - name: image-pull-secret
+      containers:
+        - name: backend
+          image: ghcr.io/guyzsarun/seml-project/backend:m-c1b852c51ca4411ea76e22de801c3bf3
+          ports:
+            - containerPort: 8000
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            failureThreshold: 30
+            periodSeconds: 60
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            periodSeconds: 60
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            periodSeconds: 60
+            timeoutSeconds: 3
+            failureThreshold: 3
+          envFrom:
+            - secretRef:
+                name: backend-env
+          env:
+            - name: MLFLOW_URL
+              value: "http://serve.seml.svc.cluster.local:5006/invocations"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  labels:
+    app: backend
+    app.kubernetes.io/version: "1.0.0"
+    istio.io/use-waypoint: waypoint
+spec:
+  type: ClusterIP
+  selector:
+    app: backend
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  labels:
+    app: frontend
+    app.kubernetes.io/version: "1.0.0"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+        app.kubernetes.io/version: "1.0.0"
+      annotations:
+        sidecar.istio.io/inject: "true"
+    spec:
+      imagePullSecrets:
+        - name: image-pull-secret
+      containers:
+        - name: frontend
+          image: ghcr.io/guyzsarun/seml-project-frontend:1.0.0
+          ports:
+            - containerPort: 80
+          env:
+            - name: BACKEND_URL
+              value: "http://backend.seml.svc.cluster.local:8000"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  labels:
+    app: frontend
+    app.kubernetes.io/version: "1.0.0"
+    istio.io/use-waypoint: waypoint
+spec:
+  type: ClusterIP
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 80

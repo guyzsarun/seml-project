@@ -1,0 +1,59 @@
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: backend-vs
+spec:
+  hosts:
+    - backend.seml.svc.cluster.local
+  http:
+    - route:
+        - destination:
+            host: backend.seml.svc.cluster.local
+            port:
+              number: 8000
+---
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: serve-vs
+spec:
+  hosts:
+    - serve.seml.svc.cluster.local
+  http:
+    - route:
+        - destination:
+            host: serve.seml.svc.cluster.local
+            port:
+              number: 5006
+---
+apiVersion: networking.istio.io/v1alpha3
+kind: DestinationRule
+metadata:
+  name: mlflow-destination
+spec:
+  host: serve
+  subsets:
+  - name: version-1
+    labels:
+      app.kubernetes.io/version: "1.0.0"
+  - name: version-2
+    labels:
+      app.kubernetes.io/version: "2.0.0"
+---
+apiVersion: networking.istio.io/v1alpha3
+kind: VirtualService
+metadata:
+  name: mlflow-routes
+spec:
+  hosts:
+  - serve
+  http:
+  - route:
+    - destination:
+        host: serve
+        subset: version-1
+      weight: 80
+    - destination:
+        host: serve
+        subset: version-2
+      weight: 20

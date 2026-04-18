@@ -1,0 +1,21 @@
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  labels:
+    app: frontend
+    app.kubernetes.io/version: "1.0.0"
+  name: frontend-vs
+spec:
+  gateways:
+  - istio-system/default-gateway
+  hosts:
+  - health-seml.proxmox.homelab
+  http:
+  - match:
+    - uri:
+        prefix: /
+    route:
+    - destination:
+        host: frontend.seml.svc.cluster.local
+        port:
+          number: 3000
